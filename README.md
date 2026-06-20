@@ -46,8 +46,8 @@ npm run verify     # check + test together
 | **Claude Code** | `~/.claude/projects/**/*.jsonl` transcripts | **Reconstructed.** Claude Code does **not** persist the real % limits (those come from API headers and aren't written to disk). It *does* record per-message token usage, so we sum tokens over a 5-hour activity block and a rolling 7-day window (the approach `ccusage` popularized). |
 
 Because Claude's real limits aren't on disk, its percentage/verdict are only produced when you
-supply token **budgets** (see Configuration). Without budgets it still shows raw token usage,
-message counts, and the 5-hour reset — and the card says so.
+supply token **budgets** (see Configuration). Without budgets it still shows raw token usage
+and message counts; the 5-hour timing is only shown when there is an active block.
 
 ### Graceful degradation
 
@@ -119,8 +119,8 @@ schedule.
 ## Limitations
 
 - **Claude percentages are estimates.** Anthropic doesn't publish exact token caps or expose
-  the live % on disk, so Claude's % depends on the budgets you configure. Token counts (and the
-  5-hour reset) are exact; the % is a calibrated proxy.
+  the live % on disk, so Claude's % depends on the budgets you configure. Token counts are
+  exact, and the 5-hour reset is exact for an active block; the % is a calibrated proxy.
 - **Claude weekly reset** isn't recorded anywhere readable. Without `weeklyResetAnchor` it's
   shown as a rolling 7-day total (no countdown, no projected verdict).
 - **Codex figures are last-known.** They refresh whenever Codex writes a new `token_count`
