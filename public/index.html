@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Agent Usage Monitor</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>📊</text></svg>" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="title">
+          <h1>Agent Usage Monitor</h1>
+          <p class="subtitle">Codex &amp; Claude Code limits at a glance — 5-hour &amp; weekly</p>
+        </div>
+        <div class="controls">
+          <span id="updated" class="updated" title="Time of last fetch">—</span>
+          <label class="auto">
+            <input type="checkbox" id="auto" checked />
+            auto
+          </label>
+          <button id="refresh" class="btn" type="button">Refresh</button>
+        </div>
+      </header>
+
+      <main id="cards" class="cards" aria-live="polite">
+        <div class="loading">Loading usage…</div>
+      </main>
+
+      <section class="legend" id="legend">
+        <h2>How the pace verdict is computed</h2>
+        <p>
+          A limit is a budget meant to last the whole window. Spend it evenly and you hit
+          <strong>100% exactly at reset</strong> — that's the <em>even-pace line</em>. We compare your
+          actual usage to that line and project where you'll land at the current burn rate:
+        </p>
+        <ul class="bands">
+          <li><span class="dot ahead"></span><strong>Ahead of pace</strong> — projected ≤ 85% by reset (comfortable headroom)</li>
+          <li><span class="dot on_pace"></span><strong>On pace</strong> — projected ≈ 86–102% (using roughly the full budget)</li>
+          <li><span class="dot at_risk"></span><strong>At risk</strong> — projected ≈ 103–135% (trending over; ease off)</li>
+          <li><span class="dot runout"></span><strong>Likely to run out before reset</strong> — projected &gt; 135%</li>
+          <li><span class="dot exhausted"></span><strong>Limit reached</strong> — already at 100%</li>
+          <li><span class="dot unknown"></span><strong>Pace unknown</strong> — no percentage available (see card notes)</li>
+        </ul>
+        <p class="fineprint">
+          <strong>Sources.</strong> Codex percentages are read straight from session rate-limit
+          events (authoritative). Claude Code does not store its real % limits, so its figures are
+          reconstructed from transcript token usage; set token budgets in <code>config.json</code> to
+          turn those into a percentage and verdict. The dotted marker on each bar shows the even-pace
+          line for the time elapsed.
+        </p>
+      </section>
+
+      <footer class="foot">
+        <span id="meta"></span>
+      </footer>
+    </div>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

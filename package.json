@@ -1,0 +1,23 @@
+{
+  "name": "agent-usage-monitor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "At-a-glance local dashboard for Codex and Claude Code usage limits (5-hour + weekly) with a plain-English pace verdict.",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "usage-monitor": "src/cli.js"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node src/server.js",
+    "snapshot": "node src/cli.js",
+    "test": "node --test",
+    "check": "node scripts/check.mjs",
+    "verify": "npm run check && npm test"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}
