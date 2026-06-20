@@ -76,6 +76,11 @@ export function windowSubfigure(w) {
     // Window has reset since the reading; remaining is not a live value.
     return w.budgetTokens ? `${fmtTokens(w.usedTokens)} / ${fmtTokens(w.budgetTokens)} tokens (last known)` : '';
   }
+  if (w.inactive) {
+    // No active block: the full budget is available, but there's no live window to be
+    // "remaining" within, so don't phrase it as a live remaining %.
+    return w.budgetTokens ? `${fmtTokens(w.usedTokens)} / ${fmtTokens(w.budgetTokens)} tokens available` : '';
+  }
   const pace = w.pace || {};
   const remaining = pace.remainingPercent != null ? pace.remainingPercent : Math.max(0, 100 - w.usedPercent);
   const parts = [`${pctStr(remaining)}% remaining`];
@@ -97,6 +102,7 @@ export function renderWindow(w) {
   // reset / window status text
   let resetText;
   if (w.expired) resetText = 'window elapsed (stale)';
+  else if (w.inactive) resetText = 'no active block';
   else if (w.isRolling) resetText = 'rolling 7-day';
   else if (w.resetAtMs) resetText = `resets in ${fmtDuration(w.resetAtMs - Date.now())}`;
   else resetText = '—';
@@ -109,14 +115,17 @@ export function renderWindow(w) {
   let barLegendRight;
   let marker = '';
 
+  // Expired (stale) and inactive (no active block) windows both lack a live pacing
+  // context, so they're dimmed and show no even-pace marker.
+  const dim = w.expired || w.inactive;
   if (knownPct) {
-    const muted = w.expired ? ' muted' : '';
+    const muted = dim ? ' muted' : '';
     figureHtml = `<span class="pct${muted}">${pctStr(w.usedPercent)}</span><span class="unit">%</span>`;
     barFill = Math.max(0, Math.min(100, w.usedPercent));
-    barColorVerdict = w.expired ? 'unknown' : verdict;
+    barColorVerdict = dim ? 'unknown' : verdict;
     barLegendLeft = `${pctStr(w.usedPercent)}% used`;
-    barLegendRight = expected != null && !w.expired ? `even pace ${pctStr(expected)}%` : '';
-    if (expected != null && !w.expired) marker = `<div class="pace-marker" style="left:${expected}%"></div>`;
+    barLegendRight = expected != null && !dim ? `even pace ${pctStr(expected)}%` : '';
+    if (expected != null && !dim) marker = `<div class="pace-marker" style="left:${expected}%"></div>`;
   } else if (w.usedTokens != null) {
     figureHtml = `<span class="pct muted">${fmtTokens(w.usedTokens)}</span><span class="unit">tokens</span>`;
     barFill = elapsedPct != null ? elapsedPct : 0;

@@ -53,6 +53,21 @@ test('expired window does not imply a live remaining %', () => {
   assert.equal(windowSubfigure(withBudget), '5 / 100 tokens (last known)');
 });
 
+test('inactive window shows availability, not a live remaining %', () => {
+  const idle = win({ usedPercent: 0, inactive: true, resetAtMs: null, windowStartMs: null, windowEndMs: null });
+  assert.equal(windowSubfigure(idle), ''); // no budget => nothing implied
+  const idleBudget = win({ usedPercent: 0, inactive: true, usedTokens: 0, budgetTokens: 100_000_000, resetAtMs: null });
+  assert.equal(windowSubfigure(idleBudget), '0 / 100.0M tokens available');
+});
+
+test('renderWindow on an idle window shows "no active block" and no reset countdown', () => {
+  const idle = win({ usedPercent: 0, inactive: true, resetAtMs: null, windowStartMs: null, windowEndMs: null });
+  const html = renderWindow(idle);
+  assert.match(html, /no active block/);
+  assert.doesNotMatch(html, /resets in/);
+  assert.match(html, /data-reset=""/); // empty data-reset => the live ticker won't touch it
+});
+
 test('renderWindow embeds the remaining % for a known-% window (guards the property bug)', () => {
   const html = renderWindow(win({ usedPercent: 12, pace: { ...win().pace, remainingPercent: 88, verdict: 'ahead' } }));
   assert.match(html, /88% remaining/);

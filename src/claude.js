@@ -133,9 +133,47 @@ function pctFromTokens(tokens, budget) {
 export function buildFiveHourWindow(events, { now, budget }) {
   const blocks = computeBlocks(events, FIVE_HOUR_MS);
   const active = blocks.find((b) => b.startMs <= now && now < b.startMs + FIVE_HOUR_MS);
-  const windowStartMs = active ? active.startMs : now;
+
+  // No active block: a 5-hour window only exists once you send a message, and Claude
+  // Code doesn't tell us when the next one starts. Don't synthesize a fresh window with
+  // a fake "resets in 5h" countdown — present it honestly as idle/unknown instead.
+  if (!active) {
+    const usedPercent = pctFromTokens(0, budget);
+    return {
+      key: 'fiveHour',
+      label: '5-hour',
+      usedPercent,
+      usedTokens: 0,
+      budgetTokens: budget ?? null,
+      budgetEstimated: budget != null,
+      messageCount: 0,
+      windowStartMs: null,
+      windowEndMs: null,
+      resetAtMs: null,
+      isRolling: false,
+      inactive: true,
+      pace: {
+        verdict: PACE.UNKNOWN,
+        label: PACE_LABELS[PACE.UNKNOWN],
+        usedPercent,
+        remainingPercent: usedPercent != null ? Math.max(0, 100 - usedPercent) : null,
+        expectedPercent: 0,
+        projectedPercent: null,
+        elapsedFraction: 0,
+        burnPerHour: null,
+        msToReset: 0,
+        etaExhaustMs: null,
+        runsOutBeforeReset: false,
+        confidence: 'low',
+        explanation:
+          'No active 5-hour block. The window starts when you next use Claude Code; nothing is currently counting against the limit.',
+      },
+    };
+  }
+
+  const windowStartMs = active.startMs;
   const windowEndMs = windowStartMs + FIVE_HOUR_MS;
-  const usedTokens = active ? active.tokens : 0;
+  const usedTokens = active.tokens;
   const usedPercent = pctFromTokens(usedTokens, budget);
   return {
     key: 'fiveHour',
@@ -144,11 +182,12 @@ export function buildFiveHourWindow(events, { now, budget }) {
     usedTokens,
     budgetTokens: budget ?? null,
     budgetEstimated: budget != null,
-    messageCount: active ? active.count : 0,
+    messageCount: active.count,
     windowStartMs,
     windowEndMs,
     resetAtMs: windowEndMs,
     isRolling: false,
+    inactive: false,
     pace: computePace({ usedPercent, windowStartMs, windowEndMs, now, baseConfidence: 'low' }),
   };
 }

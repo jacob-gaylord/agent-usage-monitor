@@ -155,11 +155,31 @@ test('buildFiveHourWindow without a budget reports tokens but unknown pace', () 
   assert.equal(w.pace.verdict, PACE.UNKNOWN);
 });
 
-test('buildFiveHourWindow with no active block reports a fresh empty window', () => {
+test('buildFiveHourWindow with no active block reports idle, not a synthesized reset', () => {
   const events = [{ timestampMs: NOW - 6 * HOUR, tokens: 999 }]; // block already expired
   const w = buildFiveHourWindow(events, { now: NOW, budget: 1000 });
   assert.equal(w.usedTokens, 0);
-  assert.equal(w.windowStartMs, NOW);
+  assert.equal(w.inactive, true);
+  assert.equal(w.resetAtMs, null); // must NOT imply a live reset countdown
+  assert.equal(w.windowStartMs, null);
+  assert.equal(w.windowEndMs, null);
+  assert.equal(w.pace.verdict, PACE.UNKNOWN);
+  assert.equal(w.usedPercent, 0); // budget set => 0% used in a (nonexistent) window
+});
+
+test('buildFiveHourWindow with no events and no budget is idle with unknown %', () => {
+  const w = buildFiveHourWindow([], { now: NOW, budget: null });
+  assert.equal(w.inactive, true);
+  assert.equal(w.resetAtMs, null);
+  assert.equal(w.usedPercent, null);
+  assert.equal(w.usedTokens, 0);
+});
+
+test('an active block is not flagged inactive and keeps its reset', () => {
+  const events = [{ timestampMs: NOW - 1 * HOUR, tokens: 100 }];
+  const w = buildFiveHourWindow(events, { now: NOW, budget: 1000 });
+  assert.equal(w.inactive, false);
+  assert.equal(w.resetAtMs, NOW - 1 * HOUR + FIVE_HOUR_MS);
 });
 
 test('buildWeeklyWindow rolling: sums last 7d, no reset, unknown pace', () => {

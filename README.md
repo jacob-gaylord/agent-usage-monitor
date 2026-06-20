@@ -146,7 +146,8 @@ test/          node:test unit tests for pacing + both parsers
 
 ## Tests
 
-`npm test` runs 30 unit tests covering the pacing bands/projection/ETA, the Codex rate-limit
-extraction (including stale/expired handling), and the Claude token-window logic (block
-detection, budget vs. no-budget, rolling vs. anchored weekly). `npm run check` parses every
-source file. `npm run verify` runs both.
+`npm test` runs the unit suite covering the pacing bands/projection/ETA, the Codex rate-limit
+extraction (including stale/expired handling), the Claude token-window logic (block detection,
+duplicate-record dedup, budget vs. no-budget, rolling vs. anchored weekly, idle/no-active
+block), and the dashboard renderer (used % + remaining %). `npm run check` parses every source
+file. `npm run verify` runs both.
