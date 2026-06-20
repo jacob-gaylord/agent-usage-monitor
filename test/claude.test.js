@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   tokensOf,
   extractUsageEvents,
+  dedupeEvents,
   computeBlocks,
   buildFiveHourWindow,
   buildWeeklyWindow,
@@ -16,8 +17,10 @@ const HOUR = 3600 * 1000;
 const DAY = 24 * HOUR;
 const NOW = 1_000_000_000_000;
 
-function usageLine(timestamp, usage, role = 'assistant') {
-  return JSON.stringify({ timestamp, message: { role, model: 'claude-opus-4-8', usage } });
+function usageLine(timestamp, usage, role = 'assistant', id = null) {
+  const message = { role, model: 'claude-opus-4-8', usage };
+  if (id) message.id = id;
+  return JSON.stringify({ timestamp, message });
 }
 
 test('tokensOf sums input, output, and both cache fields', () => {
@@ -41,6 +44,70 @@ test('extractUsageEvents parses assistant usage and skips noise', () => {
   assert.equal(events.length, 1);
   assert.equal(events[0].tokens, 15);
   assert.equal(events[0].model, 'claude-opus-4-8');
+});
+
+test('extractUsageEvents collapses repeated records with the same message.id', () => {
+  // Claude Code writes several records per assistant message sharing one id; identical
+  // usage must be counted once, not summed.
+  const lines = [
+    usageLine('2026-06-20T10:00:00Z', { input_tokens: 10, output_tokens: 5 }, 'assistant', 'msg_A'),
+    usageLine('2026-06-20T10:00:01Z', { input_tokens: 10, output_tokens: 5 }, 'assistant', 'msg_A'),
+    usageLine('2026-06-20T10:00:02Z', { input_tokens: 10, output_tokens: 5 }, 'assistant', 'msg_A'),
+    usageLine('2026-06-20T10:05:00Z', { input_tokens: 20, output_tokens: 0 }, 'assistant', 'msg_B'),
+  ];
+  const events = extractUsageEvents(lines);
+  assert.equal(events.length, 2);
+  assert.equal(events.reduce((s, e) => s + e.tokens, 0), 15 + 20);
+});
+
+test('extractUsageEvents keeps the final (largest) usage for a repeated id', () => {
+  // Later records for a message can carry slightly higher complete usage; keep the max.
+  const lines = [
+    usageLine('2026-06-20T10:00:00Z', { input_tokens: 9000, output_tokens: 0 }, 'assistant', 'msg_X'),
+    usageLine('2026-06-20T10:00:01Z', { input_tokens: 9000, output_tokens: 0 }, 'assistant', 'msg_X'),
+    usageLine('2026-06-20T10:00:02Z', { input_tokens: 9300, output_tokens: 0 }, 'assistant', 'msg_X'),
+  ];
+  const events = extractUsageEvents(lines);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].tokens, 9300);
+});
+
+test('extractUsageEvents keeps every record that has no message.id', () => {
+  const lines = [
+    usageLine('2026-06-20T10:00:00Z', { input_tokens: 10, output_tokens: 0 }),
+    usageLine('2026-06-20T10:01:00Z', { input_tokens: 20, output_tokens: 0 }),
+  ];
+  const events = extractUsageEvents(lines);
+  assert.equal(events.length, 2);
+  assert.equal(events.reduce((s, e) => s + e.tokens, 0), 30);
+});
+
+test('dedupeEvents keeps max per id, preserves order, keeps id-less events', () => {
+  const input = [
+    { id: 'a', timestampMs: 1, tokens: 100, model: null },
+    { id: null, timestampMs: 2, tokens: 5, model: null },
+    { id: 'a', timestampMs: 3, tokens: 140, model: null }, // larger -> replaces first 'a'
+    { id: 'b', timestampMs: 4, tokens: 7, model: null },
+    { id: null, timestampMs: 5, tokens: 9, model: null },
+  ];
+  const out = dedupeEvents(input);
+  assert.equal(out.length, 4); // a (max 140), null(5), b(7), null(9)
+  assert.deepEqual(out.map((e) => e.tokens), [140, 5, 7, 9]);
+});
+
+test('duplicate records do not inflate 5h or weekly token totals', () => {
+  // Same message repeated 3x within the active block + within the week.
+  const lines = [
+    usageLine(new Date(NOW - 1 * HOUR).toISOString(), { input_tokens: 50_000, output_tokens: 0 }, 'assistant', 'dup'),
+    usageLine(new Date(NOW - 1 * HOUR + 1000).toISOString(), { input_tokens: 50_000, output_tokens: 0 }, 'assistant', 'dup'),
+    usageLine(new Date(NOW - 1 * HOUR + 2000).toISOString(), { input_tokens: 50_000, output_tokens: 0 }, 'assistant', 'dup'),
+  ];
+  const events = extractUsageEvents(lines);
+  const fiveH = buildFiveHourWindow(events, { now: NOW, budget: 500_000 });
+  assert.equal(fiveH.usedTokens, 50_000); // not 150_000
+  assert.equal(fiveH.usedPercent, 10); // not 30
+  const weekly = buildWeeklyWindow(events, { now: NOW, budget: 1_000_000, anchorMs: null });
+  assert.equal(weekly.usedTokens, 50_000);
 });
 
 test('computeBlocks groups within 5h and splits on window/gap', () => {

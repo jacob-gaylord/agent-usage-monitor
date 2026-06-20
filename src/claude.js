@@ -30,12 +30,47 @@ export function tokensOf(usage) {
 }
 
 /**
- * Parse transcript JSONL lines into usage events. Pure: no I/O.
+ * Collapse repeated records for the same assistant message into one. Claude Code writes
+ * multiple transcript records per assistant message (one per content block / streaming
+ * chunk), each carrying the same `message.id`. Some carry identical `usage`; the final
+ * record can carry slightly higher (complete) usage. Summing them all over-counts tokens
+ * by ~2x in practice, inflating used %, remaining %, and pace verdicts.
+ *
+ * We keep one event per `message.id`, choosing the record with the MOST tokens (the final,
+ * complete usage). Records without an id can't be matched, so they are all kept. Pure.
+ *
+ * @param {{ id: string|null, timestampMs: number, tokens: number, model: string|null }[]} events
+ * @returns {{ id: string|null, timestampMs: number, tokens: number, model: string|null }[]}
+ */
+export function dedupeEvents(events) {
+  /** @type {Map<string, number>} id -> index into result */
+  const indexById = new Map();
+  const result = [];
+  for (const e of events) {
+    if (e.id == null) {
+      result.push(e);
+      continue;
+    }
+    const existing = indexById.get(e.id);
+    if (existing === undefined) {
+      indexById.set(e.id, result.length);
+      result.push(e);
+    } else if (e.tokens > result[existing].tokens) {
+      // Same message seen again with larger (final) usage — replace, keep position.
+      result[existing] = e;
+    }
+  }
+  return result;
+}
+
+/**
+ * Parse transcript JSONL lines into usage events. Pure: no I/O. Repeated records for the
+ * same assistant `message.id` are deduplicated (see {@link dedupeEvents}).
  * @param {string[]} lines
- * @returns {{ timestampMs: number, tokens: number, model: string|null }[]}
+ * @returns {{ id: string|null, timestampMs: number, tokens: number, model: string|null }[]}
  */
 export function extractUsageEvents(lines) {
-  /** @type {{timestampMs:number, tokens:number, model:string|null}[]} */
+  /** @type {{id:string|null, timestampMs:number, tokens:number, model:string|null}[]} */
   const events = [];
   for (const line of lines) {
     if (!line || line.indexOf('"usage"') === -1) continue;
@@ -53,9 +88,9 @@ export function extractUsageEvents(lines) {
     if (Number.isNaN(ts)) continue;
     const tokens = tokensOf(usage);
     if (tokens <= 0) continue;
-    events.push({ timestampMs: ts, tokens, model: msg.model ?? null });
+    events.push({ id: msg.id ?? null, timestampMs: ts, tokens, model: msg.model ?? null });
   }
-  return events;
+  return dedupeEvents(events);
 }
 
 /**
@@ -270,7 +305,7 @@ export function readClaudeSnapshot({ claudeProjectsDir, now, claudeConfig }) {
     return base;
   }
 
-  /** @type {{timestampMs:number, tokens:number, model:string|null}[]} */
+  /** @type {{id:string|null, timestampMs:number, tokens:number, model:string|null}[]} */
   let events = [];
   for (const file of files) {
     let content;
@@ -281,6 +316,9 @@ export function readClaudeSnapshot({ claudeProjectsDir, now, claudeConfig }) {
     }
     events = events.concat(extractUsageEvents(content.split('\n')));
   }
+  // The same message.id can appear across resumed/forked/compacted transcripts, so
+  // dedupe again across files (extractUsageEvents only dedupes within a single file).
+  events = dedupeEvents(events);
 
   if (events.length === 0) {
     base.notes.push('Found transcripts but no usage events to count.');
