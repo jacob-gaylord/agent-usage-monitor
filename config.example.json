@@ -1,0 +1,20 @@
+{
+  "_comment": "Copy to config.json to customize. All fields are optional; delete this file's _comment keys.",
+
+  "port": 4317,
+
+  "_comment_codexHome": "Where the Codex CLI stores sessions. Default ~/.codex. Codex % limits are read from here automatically — no budgets needed.",
+  "codexHome": "~/.codex",
+
+  "_comment_claudeProjectsDir": "Where Claude Code stores transcripts. Default ~/.claude/projects.",
+  "claudeProjectsDir": "~/.claude/projects",
+
+  "claude": {
+    "_comment": "Claude Code does NOT store its real % limits, so set token budgets to derive a percentage + pace verdict. Tokens here count input+output+cache. Pick numbers that match how you experience your plan's limits; treat as estimates. Leave null to show raw token usage only.",
+    "fiveHourTokenBudget": null,
+    "weeklyTokenBudget": null,
+
+    "_comment_anchor": "ISO timestamp of any known weekly reset moment. The app steps forward in 7-day increments to find the current weekly window. Leave null to show a rolling 7-day total instead.",
+    "weeklyResetAnchor": null
+  }
+}
